@@ -122,7 +122,6 @@ interface Navigator {
     fun presentTagEditor()
     fun presentTurnRestrictions()
     fun presentNewNote(latLon: LatLon)
-    fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, completion: (Map<String, String>?) -> Unit)
     fun openUrl(url: String)
     fun requestLocationPermission()
 }
@@ -758,8 +757,6 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
     fun presentTagEditor() = navigator?.presentTagEditor() ?: Unit
     fun presentTurnRestrictions(@Suppress("UNUSED_PARAMETER") node: app.kwi.osm.OsmNode?) = navigator?.presentTurnRestrictions() ?: Unit
     fun presentNewNote(latLon: LatLon) = navigator?.presentNewNote(latLon) ?: Unit
-    fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, completion: (Map<String, String>?) -> Unit) =
-        navigator?.presentTagMerge(current, incoming, objectName, completion) ?: completion(null)
 
     fun magnifyingGlassSource(point: OSMPoint) {
         magnifyingGlassPoint.value = point

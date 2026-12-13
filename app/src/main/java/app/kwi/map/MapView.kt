@@ -496,7 +496,7 @@ class MapView(val mainView: MainViewController, val layers: MapLayersView) : Edi
         removePin()
     }
 
-    override fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, completion: (Map<String, String>?) -> Unit) {
-        mainView.presentTagMerge(current, incoming, objectName, completion)
+    override fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, source: app.kwi.ui.TagMergeSource, completion: (Map<String, String>?) -> Unit) {
+        app.kwi.ui.presentTagMerge(current, incoming, objectName, source, completion)
     }
 }

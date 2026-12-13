@@ -28,6 +28,7 @@ android {
         buildConfigField("String", "MAPBOX_LOCATOR_TOKEN", "\"${prop("kwi.mapboxLocatorToken")}\"")
         buildConfigField("String", "MAXAR_PREMIUM_URL", "\"${prop("kwi.maxarPremiumUrl")}\"")
         buildConfigField("String", "THUNDERFOREST_API_KEY", "\"${prop("kwi.thunderforestApiKey")}\"")
+        buildConfigField("String", "NSI_LOGO_BASE_URL", "\"${prop("kwi.nsiLogoBaseUrl")}\"")
     }
 
     buildTypes {

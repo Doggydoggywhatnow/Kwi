@@ -60,6 +60,8 @@ class MainActivity : ComponentActivity(), Navigator {
 
         mainView = MainViewController(this)
         mainView.navigator = this
+        app.kwi.ui.poi.ValueFieldHooks.openUrl = { openUrl(it) }
+        app.kwi.ui.poi.ValueFieldHooks.hasRearCamera = { packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
         mainView.setup()
         mainView.mapLayersView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.height > 0) mainView.didAppear()
@@ -68,9 +70,12 @@ class MainActivity : ComponentActivity(), Navigator {
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                Box(Modifier.fillMaxSize()) {
-                    AndroidView(factory = { mainView.mapLayersView }, modifier = Modifier.fillMaxSize())
-                    MainScreenOverlay(mainView, screenActions)
+                androidx.compose.runtime.CompositionLocalProvider(app.kwi.ui.LocalKwiColors provides app.kwi.ui.kwiColorsForSystem()) {
+                    Box(Modifier.fillMaxSize()) {
+                        AndroidView(factory = { mainView.mapLayersView }, modifier = Modifier.fillMaxSize())
+                        MainScreenOverlay(mainView, screenActions)
+                        app.kwi.ui.ModalHost()
+                    }
                 }
             }
         }
@@ -120,13 +125,11 @@ class MainActivity : ComponentActivity(), Navigator {
 
     // MARK: Navigator
 
-    var tagEditorPresenter: (() -> Unit)? = null
     var turnRestrictionPresenter: (() -> Unit)? = null
     var newNotePresenter: ((LatLon) -> Unit)? = null
-    var tagMergePresenter: ((Map<String, String>, Map<String, String>, String, (Map<String, String>?) -> Unit) -> Unit)? = null
 
     override fun presentTagEditor() {
-        tagEditorPresenter?.invoke() ?: notAvailable()
+        app.kwi.ui.poi.presentPOIEditor(mainView)
     }
 
     override fun presentTurnRestrictions() {
@@ -137,9 +140,6 @@ class MainActivity : ComponentActivity(), Navigator {
         newNotePresenter?.invoke(latLon) ?: notAvailable()
     }
 
-    override fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, completion: (Map<String, String>?) -> Unit) {
-        tagMergePresenter?.invoke(current, incoming, objectName, completion) ?: completion(null)
-    }
 
     private fun notAvailable() = MessageDisplay.flashMessage(null, tr("Not available"))
 

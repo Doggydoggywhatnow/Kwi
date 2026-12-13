@@ -99,7 +99,7 @@ fun EditorMapLayer.pasteTags(string: String?) {
     }
     when (OsmTags.mergeTags(selectedPrimary.tags, pastedTags)) {
         is OsmTags.MergeOutcome.Identical -> display.flashMessage(null, tr("Tags are identical"))
-        else -> owner.presentTagMerge(selectedPrimary.tags, pastedTags, selectedPrimary.friendlyDescription()) { tags ->
+        else -> owner.presentTagMerge(selectedPrimary.tags, pastedTags, selectedPrimary.friendlyDescription(), app.kwi.ui.TagMergeSource.paste) { tags ->
             if (tags != null) {
                 mapData.setTags(tags, selectedPrimary)
                 setNeedsLayout()
@@ -278,7 +278,7 @@ fun EditorMapLayer.dragFinish(obj: OsmBaseObject, isRotate: Boolean) {
                     val merge = mapData.canMerge(obj, hit)
                     finishNodeMerge(merge(), dragWay)
                 } catch (e: EditError.TagConflict) {
-                    owner.presentTagMerge(e.current, e.incoming, hit.friendlyDescription()) { tags ->
+                    owner.presentTagMerge(e.current, e.incoming, hit.friendlyDescription(), app.kwi.ui.TagMergeSource.nodeDrag) { tags ->
                         if (tags != null) {
                             finishNodeMerge(e.finishMerge(tags), dragWay)
                         } else {

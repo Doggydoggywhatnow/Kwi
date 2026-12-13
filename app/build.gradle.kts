@@ -23,6 +23,11 @@ android {
         buildConfigField("String", "OSM_DEV_OAUTH_CLIENT_ID", "\"${prop("kwi.osmDevOAuthClientId")}\"")
         buildConfigField("String", "OHM_OAUTH_CLIENT_ID", "\"${prop("kwi.ohmOAuthClientId")}\"")
         buildConfigField("String", "OGF_OAUTH_CLIENT_ID", "\"${prop("kwi.ogfOAuthClientId")}\"")
+        // Imagery API keys (empty disables the corresponding imagery)
+        buildConfigField("String", "BING_MAPS_KEY", "\"${prop("kwi.bingMapsKey")}\"")
+        buildConfigField("String", "MAPBOX_LOCATOR_TOKEN", "\"${prop("kwi.mapboxLocatorToken")}\"")
+        buildConfigField("String", "MAXAR_PREMIUM_URL", "\"${prop("kwi.maxarPremiumUrl")}\"")
+        buildConfigField("String", "THUNDERFOREST_API_KEY", "\"${prop("kwi.thunderforestApiKey")}\"")
     }
 
     buildTypes {

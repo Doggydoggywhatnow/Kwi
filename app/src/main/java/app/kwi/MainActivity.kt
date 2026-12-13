@@ -1,10 +1,162 @@
 package app.kwi
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import app.kwi.location.LocationProvider
+import app.kwi.map.LocationParser
+import app.kwi.osm.OsmServer
+import app.kwi.ui.MainScreenActions
+import app.kwi.ui.MainScreenOverlay
+import app.kwi.ui.MainViewController
+import app.kwi.ui.MessageDisplay
+import app.kwi.ui.Navigator
+import app.kwi.util.LatLon
+import app.kwi.util.tr
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), Navigator {
+    lateinit var mainView: MainViewController
+        private set
+
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) {
+            mainView.gpsState = app.kwi.ui.GPS_STATE.LOCATION
+        } else {
+            MessageDisplay.showAlert(
+                tr("Location Services Disabled"),
+                tr("To use location services you must enable location permission for Kwi in the system settings."),
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        current = this
+        MessageDisplay.activity = this
+
+        LocationProvider.shared.attach(applicationContext)
+        LocationProvider.shared.hasPermission = {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+        LocationProvider.shared.requestPermission = { requestLocationPermission() }
+
+        mainView = MainViewController(this)
+        mainView.navigator = this
+        mainView.setup()
+        mainView.mapLayersView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.width > 0 && v.height > 0) mainView.didAppear()
+        }
+
+        setContent {
+            val dark = isSystemInDarkTheme()
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                Box(Modifier.fillMaxSize()) {
+                    AndroidView(factory = { mainView.mapLayersView }, modifier = Modifier.fillMaxSize())
+                    MainScreenOverlay(mainView, screenActions)
+                }
+            }
+        }
+        handleIntent(intent)
+    }
+
+    /** Actions for buttons that open other screens; filled in as those screens are ported */
+    var screenActions = MainScreenActions()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val str = uri.toString()
+        if (uri.scheme == "kwi" && uri.host == "oauth") {
+            OsmServer.current.oAuth2?.redirectHandler(str)
+            return
+        }
+        openUrlHooks.firstOrNull { it(uri) }?.let { return }
+        LocationParser.mapLocationFromUrl(str)?.let { loc ->
+            mainView.mapView.removePin()
+            mainView.moveToLocation(loc)
+        }
+    }
+
+    /** Handlers for incoming files (GPX, GeoJSON) installed by other modules. Return true if handled. */
+    val openUrlHooks = ArrayList<(Uri) -> Boolean>()
+
+    override fun onPause() {
+        super.onPause()
+        mainView.save()
+    }
+
+    override fun onDestroy() {
+        if (current === this) current = null
+        if (MessageDisplay.activity === this) MessageDisplay.activity = null
+        super.onDestroy()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) mainView.mapView.didReceiveMemoryWarning()
+    }
+
+    // MARK: Navigator
+
+    var tagEditorPresenter: (() -> Unit)? = null
+    var turnRestrictionPresenter: (() -> Unit)? = null
+    var newNotePresenter: ((LatLon) -> Unit)? = null
+    var tagMergePresenter: ((Map<String, String>, Map<String, String>, String, (Map<String, String>?) -> Unit) -> Unit)? = null
+
+    override fun presentTagEditor() {
+        tagEditorPresenter?.invoke() ?: notAvailable()
+    }
+
+    override fun presentTurnRestrictions() {
+        turnRestrictionPresenter?.invoke() ?: notAvailable()
+    }
+
+    override fun presentNewNote(latLon: LatLon) {
+        newNotePresenter?.invoke(latLon) ?: notAvailable()
+    }
+
+    override fun presentTagMerge(current: Map<String, String>, incoming: Map<String, String>, objectName: String, completion: (Map<String, String>?) -> Unit) {
+        tagMergePresenter?.invoke(current, incoming, objectName, completion) ?: completion(null)
+    }
+
+    private fun notAvailable() = MessageDisplay.flashMessage(null, tr("Not available"))
+
+    override fun openUrl(url: String) {
+        try {
+            CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+        } catch (_: Exception) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    override fun requestLocationPermission() {
+        locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    companion object {
+        var current: MainActivity? = null
+            private set
     }
 }

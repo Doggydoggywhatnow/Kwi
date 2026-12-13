@@ -20,3 +20,13 @@ DerivedData/
 *.ipa
 
 src/presets/brandIcons/
+
+# Android / Gradle (Kwi)
+.gradle/
+local.properties
+/app/build/
+/build/
+*.iml
+.idea/
+captures/
+.kotlin/

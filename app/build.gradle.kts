@@ -14,6 +14,15 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+
+        // OAuth2 client IDs for Kwi. Register an OAuth2 application on each server with the
+        // redirect URI "kwi://oauth/callback" and put the client ids in gradle.properties
+        // (or ~/.gradle/gradle.properties).
+        fun prop(name: String) = (project.findProperty(name) as String?) ?: ""
+        buildConfigField("String", "OSM_OAUTH_CLIENT_ID", "\"${prop("kwi.osmOAuthClientId")}\"")
+        buildConfigField("String", "OSM_DEV_OAUTH_CLIENT_ID", "\"${prop("kwi.osmDevOAuthClientId")}\"")
+        buildConfigField("String", "OHM_OAUTH_CLIENT_ID", "\"${prop("kwi.ohmOAuthClientId")}\"")
+        buildConfigField("String", "OGF_OAUTH_CLIENT_ID", "\"${prop("kwi.ogfOAuthClientId")}\"")
     }
 
     buildTypes {
@@ -36,6 +45,9 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = false
+        unitTests.all {
+            it.systemProperty("kwi.assets", "${projectDir}/src/main/assets")
+        }
     }
 }
 

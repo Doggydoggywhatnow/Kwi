@@ -30,6 +30,7 @@ import app.kwi.ui.MessageDisplay
 import app.kwi.ui.Navigator
 import app.kwi.util.LatLon
 import app.kwi.util.tr
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), Navigator {
     lateinit var mainView: MainViewController
@@ -51,6 +52,13 @@ class MainActivity : ComponentActivity(), Navigator {
         val cb = cameraCallback
         cameraCallback = null
         cb?.invoke(granted)
+    }
+
+    private var mediaLocationCallback: (() -> Unit)? = null
+    private val mediaLocationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val cb = mediaLocationCallback
+        mediaLocationCallback = null
+        if (granted) cb?.invoke()
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -144,11 +152,40 @@ class MainActivity : ComponentActivity(), Navigator {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
+        intent ?: return
+        val share = ShareHandler(
+            this,
+            moveTo = { loc ->
+                mainView.mapView.removePin()
+                mainView.mapLayersView.post { mainView.moveToLocation(loc) }
+            },
+            openGpx = { data -> openGpxData(data, "") },
+            requestMediaLocation = { retry ->
+                mediaLocationCallback = retry
+                mediaLocationPermission.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+            },
+        )
+        if (share.handle(intent)) return
+        val uri = intent.data ?: return
         val str = uri.toString()
         if (uri.scheme == "kwi" && uri.host == "oauth") {
             OsmServer.current.oAuth2?.redirectHandler(str)
             return
+        }
+        // kwi://?gpxurl=<url>: download and open a GPX track (gomaposm://?gpxurl= in GoMap)
+        if (uri.scheme == "kwi") {
+            val gpxUrl = try { uri.getQueryParameter("gpxurl") } catch (_: Exception) { null }
+            if (gpxUrl != null && (gpxUrl.startsWith("https://") || gpxUrl.startsWith("http://"))) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    val data = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        try { java.net.URL(gpxUrl).readBytes() } catch (_: Exception) { null }
+                    }
+                    if (data == null || !openGpxData(data, "")) {
+                        MessageDisplay.showAlert(tr("The URL content isn't recognized."), null)
+                    }
+                }
+                return
+            }
         }
         openUrlHooks.firstOrNull { it(uri) }?.let { return }
         LocationParser.mapLocationFromUrl(str)?.let { loc ->
@@ -176,12 +213,15 @@ class MainActivity : ComponentActivity(), Navigator {
         } catch (_: Exception) {
             return false
         }
+        return openGpxData(data, uri.lastPathSegment?.substringAfterLast('/') ?: "")
+    }
+
+    private fun openGpxData(data: ByteArray, name: String): Boolean {
         val track = try {
             app.kwi.gpx.GpxTrack.fromXmlData(data)
         } catch (_: Exception) {
             return false
         }
-        val name = uri.lastPathSegment?.substringAfterLast('/') ?: ""
         if (name.isNotEmpty()) track.name = name
         val added = app.kwi.ui.AppState.shared.gpxTracks.addGPX(track)
         mainView.settings.displayGpxTracks.value = true

@@ -169,7 +169,12 @@ private fun Ruler(text: String, modifier: Modifier = Modifier, onClick: () -> Un
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().align(Alignment.Center),
+            style = androidx.compose.ui.text.TextStyle(
+                lineHeight = 13.sp,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            ),
+            softWrap = false,
+            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 1.dp),
         )
     }
 }

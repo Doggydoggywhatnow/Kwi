@@ -210,7 +210,7 @@ fun CommonTagsPage(
 
     // record the most recent features
     LaunchedEffect(state.currentFeature) {
-        state.currentFeature?.let { FeaturePickerLogic.updateMostRecent(it, state.geometry) }
+        state.currentFeature?.takeIf { it.tags.isNotEmpty() }?.let { FeaturePickerLogic.updateMostRecent(it, state.geometry) }
     }
 
     Column(Modifier.fillMaxSize()) {

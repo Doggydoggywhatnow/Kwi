@@ -1,0 +1,77 @@
+package app.kwi.screenshots
+
+import android.os.Looper
+import androidx.test.core.app.ActivityScenario
+import app.kwi.MainActivity
+import app.kwi.presets.PresetsDatabase
+import app.kwi.ui.Modals
+import app.kwi.ui.poi.POIEditor
+import app.kwi.ui.poi.POIEditorState
+import app.kwi.ui.poi.POITab
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+
+/**
+ * Boots the app under Robolectric and saves screenshots to app/build/screenshots.
+ * Only runs when gradle is given -Pkwi.screenshots, since it downloads a large Android runtime.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+    private val dir: String? = System.getProperty("kwi.screenshots")
+
+    @Before
+    fun setUp() = assumeTrue(dir != null)
+
+    private fun idle(times: Int = 5) {
+        repeat(times) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        }
+    }
+
+    private fun shot(name: String) = captureScreenRoboImage("$dir/$name.png")
+
+    @Test
+    fun mainScreenAndTagEditor() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idle(10)
+            shot("01_main")
+
+            lateinit var state: POIEditorState
+            scenario.onActivity { activity ->
+                state = POIEditorState(activity.mainView)
+                Modals.present { dismiss -> POIEditor(state, dismiss) }
+            }
+            idle()
+            shot("02_feature_picker")
+
+            scenario.onActivity {
+                val cafe = PresetsDatabase.shared.presetFeatureForFeatureID("amenity/cafe")!!
+                state.setFeature(cafe)
+                state.setFeatureKey("name", "Corner Coffee")
+                state.setFeatureKey("opening_hours", "Mo-Fr 07:00-17:00")
+                state.setFeatureKey("outdoor_seating", "yes")
+                state.setFeatureKey("cuisine", "coffee_shop")
+                Modals.dismissAll()
+                Modals.present { dismiss -> POIEditor(state, dismiss) }
+                state.selectTab(POITab.commonTags)
+            }
+            idle()
+            shot("03_common_tags")
+
+            scenario.onActivity { state.selectTab(POITab.allTags) }
+            idle()
+            shot("04_all_tags")
+        }
+    }
+}

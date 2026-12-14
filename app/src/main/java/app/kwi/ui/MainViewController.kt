@@ -493,7 +493,19 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
                 if (old == GPS_STATE.NONE) gpsTrackingHook?.invoke(true)
             }
             gpsStateValue.value = value
+            if ((old == GPS_STATE.NONE) != (value == GPS_STATE.NONE)) updateBackgroundTracking()
         }
+
+    /** Called with true while a GPX track should keep recording in the background (starts the foreground service) */
+    var backgroundTrackingHook: ((Boolean) -> Unit)? = null
+    private val backgroundTrackingObserver = Any()
+
+    /** Port of LocationProvider.backgroundCollectionSettingChanged */
+    fun updateBackgroundTracking() {
+        val allow = AppState.shared.gpxTracks.recordTracksInBackground && settings.displayGpxTracks.value
+        LocationProvider.shared.allowsBackgroundLocationUpdates = allow
+        backgroundTrackingHook?.invoke(allow && gpsState != GPS_STATE.NONE)
+    }
 
     /** Called when GPS turns on/off so GPX tracks can start/stop recording */
     var gpsTrackingHook: ((Boolean) -> Unit)? = null
@@ -868,6 +880,9 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
             if (on) tracks.startNewTrack(false) else tracks.endActiveTrack(false)
         }
         gpsLocationHook = { loc -> if (tracks.activeTrack != null) tracks.addPoint(loc) }
+        tracks.onChangeBackgroundSetting.subscribe(backgroundTrackingObserver) { updateBackgroundTracking() }
+        settings.displayGpxTracks.subscribe(backgroundTrackingObserver) { updateBackgroundTracking() }
+        updateBackgroundTracking()
     }
 
     private fun setupMapMarkers() {

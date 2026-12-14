@@ -42,19 +42,39 @@ class LocationProvider private constructor() : LocationListener, SensorEventList
     private var context: Context? = null
     private var running = false
 
+    /**
+     * When true location updates continue while the app is in the background (a GPX track is being
+     * recorded by GpxRecordingService); otherwise they pause until the app returns, as on iOS.
+     */
+    var allowsBackgroundLocationUpdates = false
+    private var inBackground = false
+    private var updatesPaused = false
+
     fun attach(context: Context) {
         this.context = context.applicationContext
     }
 
     @SuppressLint("MissingPermission")
     fun start(): Boolean {
-        val ctx = context ?: return false
+        context ?: return false
         if (!hasPermission()) {
             requestPermission()
             return false
         }
         if (running) return true
         running = true
+        if (inBackground && !allowsBackgroundLocationUpdates) {
+            updatesPaused = true
+        } else {
+            requestUpdates()
+        }
+        startHeading()
+        return true
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestUpdates() {
+        val ctx = context ?: return
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
@@ -65,16 +85,40 @@ class LocationProvider private constructor() : LocationListener, SensorEventList
             } catch (e: Exception) {
             }
         }
-        startHeading()
-        return true
+    }
+
+    private fun removeUpdates() {
+        val ctx = context ?: return
+        (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this)
     }
 
     fun stop() {
-        val ctx = context ?: return
+        context ?: return
         if (!running) return
         running = false
-        (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this)
+        if (!updatesPaused) removeUpdates()
+        updatesPaused = false
         stopHeading()
+    }
+
+    /** The app is no longer visible */
+    fun enterBackground() {
+        inBackground = true
+        if (running && !allowsBackgroundLocationUpdates && !updatesPaused) {
+            removeUpdates()
+            updatesPaused = true
+        }
+        pauseHeadingSensor()
+    }
+
+    /** The app is visible again */
+    fun enterForeground() {
+        inBackground = false
+        if (updatesPaused) {
+            updatesPaused = false
+            if (running && hasPermission()) requestUpdates()
+        }
+        resumeHeadingSensor()
     }
 
     private var headingClients = 0
@@ -85,18 +129,34 @@ class LocationProvider private constructor() : LocationListener, SensorEventList
 
     /** Heading updates, independent of location updates; calls must be balanced by stopHeading() */
     fun startHeading() {
-        val ctx = context ?: return
+        context ?: return
         headingClients += 1
-        if (headingClients > 1) return
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+        if (headingClients == 1 && !inBackground) registerHeadingSensor()
     }
 
     fun stopHeading() {
-        val ctx = context ?: return
+        context ?: return
         if (headingClients == 0) return
         headingClients -= 1
-        if (headingClients == 0) (ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+        if (headingClients == 0) unregisterHeadingSensor()
+    }
+
+    private fun registerHeadingSensor() {
+        val sm = context?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+    }
+
+    private fun unregisterHeadingSensor() {
+        (context?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.unregisterListener(this)
+    }
+
+    // the compass isn't needed while nothing is visible
+    private fun pauseHeadingSensor() {
+        if (headingClients > 0) unregisterHeadingSensor()
+    }
+
+    private fun resumeHeadingSensor() {
+        if (headingClients > 0) registerHeadingSensor()
     }
 
     override fun onLocationChanged(location: Location) {

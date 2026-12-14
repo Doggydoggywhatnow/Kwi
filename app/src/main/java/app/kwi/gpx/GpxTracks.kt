@@ -151,7 +151,11 @@ class GpxTracks {
         get() = UserPrefs.shared.gpxRecordsTracksInBackground.value ?: false
         set(v) {
             UserPrefs.shared.gpxRecordsTracksInBackground.value = v
+            onChangeBackgroundSetting.notify(v)
         }
+
+    /** Port of the CollectGpxTracksInBackgroundChanged notification */
+    val onChangeBackgroundSetting = app.kwi.util.NotificationService<Boolean>()
 
     private fun loadSavedTracks(): List<GpxTrack> {
         val deleteBefore = if (expirationDays == 0) Long.MIN_VALUE else System.currentTimeMillis() - expirationDays * 24L * 3600 * 1000

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity(), Navigator {
         cb?.invoke(granted)
     }
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     private var documentCallback: ((List<Uri>) -> Unit)? = null
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val cb = documentCallback
@@ -74,6 +77,19 @@ class MainActivity : ComponentActivity(), Navigator {
 
         mainView = MainViewController(this)
         mainView.navigator = this
+        mainView.backgroundTrackingHook = { on ->
+            if (on) {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    // the recording notification is optional: the service runs either way
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                app.kwi.location.GpxRecordingService.start(this)
+            } else {
+                app.kwi.location.GpxRecordingService.stop(this)
+            }
+        }
         app.kwi.ui.poi.ValueFieldHooks.openUrl = { openUrl(it) }
         app.kwi.ui.measure.CameraPermission.request = { cb ->
             cameraCallback = cb
@@ -178,12 +194,26 @@ class MainActivity : ComponentActivity(), Navigator {
     /** Handlers for incoming files (GPX, GeoJSON) installed by other modules. Return true if handled. */
     val openUrlHooks = ArrayList<(Uri) -> Boolean>()
 
+    override fun onStart() {
+        super.onStart()
+        LocationProvider.shared.enterForeground()
+    }
+
     override fun onPause() {
         super.onPause()
         mainView.save()
     }
 
+    override fun onStop() {
+        super.onStop()
+        LocationProvider.shared.enterBackground()
+    }
+
     override fun onDestroy() {
+        if (isFinishing) {
+            // Turn off GPS so we gracefully end the GPX track (applicationWillTerminate)
+            mainView.gpsState = app.kwi.ui.GPS_STATE.NONE
+        }
         if (current === this) current = null
         if (MessageDisplay.activity === this) MessageDisplay.activity = null
         super.onDestroy()

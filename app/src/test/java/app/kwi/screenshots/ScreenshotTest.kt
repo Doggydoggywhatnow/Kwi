@@ -150,6 +150,25 @@ class ScreenshotTest {
             }
             idle()
             shot("13_new_note")
+
+            // rotate-object overlay and the magnifying glass shown while dragging the pushpin
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                val mapData = mv.mapView.mapData
+                val n1 = mapData.createNode(app.kwi.util.LatLon(lon = -122.33215, lat = 47.60615))
+                val n2 = mapData.createNode(app.kwi.util.LatLon(lon = -122.33205, lat = 47.60615))
+                val n3 = mapData.createNode(app.kwi.util.LatLon(lon = -122.33205, lat = 47.60625))
+                val way = mapData.createWay()
+                for ((i, n) in listOf(n1, n2, n3, n1).withIndex()) mapData.addNodeUnsafe(n, way, i)
+                mapData.setTags(mapOf("building" to "yes"), way)
+                mv.mapView.selectObject(way)
+                mv.mapView.startObjectRotation()
+                mv.magnifyingGlassPoint.value = app.kwi.util.OSMPoint(-150.0, -300.0)
+                mv.magnifyingGlassVisible.value = true
+            }
+            idle()
+            shot("14_rotate_magnifier")
         }
     }
 }

@@ -396,6 +396,8 @@ fun MainScreenOverlay(vc: MainViewController, actions: MainScreenActions) {
             )
         }
     }
+    MagnifyingGlass(vc)
+    RotateObjectOverlay(vc)
     vc.safeAreaTop = with(density) { WindowInsets.safeDrawing.getTop(this) / this.density }.toDouble()
 }
 

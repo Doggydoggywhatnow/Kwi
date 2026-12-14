@@ -45,6 +45,13 @@ class MainActivity : ComponentActivity(), Navigator {
         }
     }
 
+    private var documentCallback: ((List<Uri>) -> Unit)? = null
+    private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val cb = documentCallback
+        documentCallback = null
+        if (uris.isNotEmpty()) cb?.invoke(uris)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -63,6 +70,12 @@ class MainActivity : ComponentActivity(), Navigator {
         app.kwi.ui.poi.ValueFieldHooks.openUrl = { openUrl(it) }
         app.kwi.ui.poi.ValueFieldHooks.hasRearCamera = { packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
         mainView.setup()
+        app.kwi.ui.gpx.DocumentPicker.open = { types, cb ->
+            documentCallback = cb
+            openDocuments.launch(types)
+        }
+        app.kwi.ui.display.DisplayHooks.gpxPage = { nav, mv -> app.kwi.ui.gpx.GpxPage(nav, mv) }
+        openUrlHooks.add { uri -> openGpxFile(uri) }
         mainView.mapLayersView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.height > 0) mainView.didAppear()
         }
@@ -109,6 +122,29 @@ class MainActivity : ComponentActivity(), Navigator {
         }
     }
 
+    /** Import a GPX file opened from another app */
+    private fun openGpxFile(uri: Uri): Boolean {
+        if (uri.scheme != "content" && uri.scheme != "file") return false
+        val data = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return false
+        } catch (_: Exception) {
+            return false
+        }
+        val track = try {
+            app.kwi.gpx.GpxTrack.fromXmlData(data)
+        } catch (_: Exception) {
+            return false
+        }
+        val name = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+        if (name.isNotEmpty()) track.name = name
+        val added = app.kwi.ui.AppState.shared.gpxTracks.addGPX(track)
+        mainView.settings.displayGpxTracks.value = true
+        added.center()?.let { center ->
+            mainView.mapLayersView.post { mainView.centerOn(center, metersWide = null, orientNorth = true) }
+        }
+        return true
+    }
+
     /** Handlers for incoming files (GPX, GeoJSON) installed by other modules. Return true if handled. */
     val openUrlHooks = ArrayList<(Uri) -> Boolean>()
 
@@ -131,7 +167,6 @@ class MainActivity : ComponentActivity(), Navigator {
     // MARK: Navigator
 
     var turnRestrictionPresenter: (() -> Unit)? = null
-    var newNotePresenter: ((LatLon) -> Unit)? = null
 
     override fun presentTagEditor() {
         app.kwi.ui.poi.presentPOIEditor(mainView)
@@ -139,10 +174,6 @@ class MainActivity : ComponentActivity(), Navigator {
 
     override fun presentTurnRestrictions() {
         turnRestrictionPresenter?.invoke() ?: notAvailable()
-    }
-
-    override fun presentNewNote(latLon: LatLon) {
-        newNotePresenter?.invoke(latLon) ?: notAvailable()
     }
 
 

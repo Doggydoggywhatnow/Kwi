@@ -17,6 +17,9 @@ object Icons {
     /** Render a POI icon (assets/poi-icons) at the given pixel size, preserving aspect ratio. */
     fun poiIcon(name: String, sizePx: Int): Bitmap? = named("poi-icons/$name", sizePx)
 
+    /** Render a quest icon (assets/quest-icons) at the given pixel size */
+    fun questIcon(name: String, sizePx: Int): Bitmap? = named("quest-icons/$name", sizePx)
+
     /** Render an app image (assets/images) at the given pixel size */
     fun image(name: String, sizePx: Int): Bitmap? = named("images/$name", sizePx)
 

@@ -121,7 +121,6 @@ class DisplaySettings {
 interface Navigator {
     fun presentTagEditor()
     fun presentTurnRestrictions()
-    fun presentNewNote(latLon: LatLon)
     fun openUrl(url: String)
     fun requestLocationPermission()
 }
@@ -239,7 +238,12 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
 
         // editor
         mapView = MapView(this, mapLayersView)
-        mapLayersView.pushPinHitTest = { pt -> mapView.pushPin?.let { it.visibility == View.VISIBLE && it.hits(pt) } ?: false }
+        setupMapMarkers()
+        setupGpx()
+        mapLayersView.pushPinHitTest = { pt ->
+            (mapView.pushPin?.let { it.visibility == View.VISIBLE && it.hits(pt) } ?: false) || mapMarkersView.markerAt(pt) != null
+        }
+        app.kwi.ui.search.SearchHooks.noteLocation = { id -> app.kwi.osm.OsmNote.download(id).latLon }
 
         crossHairs = CrossHairsView(context)
         mapLayersView.addView(crossHairs, lp)
@@ -742,21 +746,113 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         mapView.editorLayer.clearCachedProperties()
     }
 
-    // MARK: Map markers (implemented by the markers module)
+    // MARK: Map markers
 
-    var mapMarkersHook: (() -> Unit)? = null
-    var mapMarkerPositionsHook: (() -> Unit)? = null
-    var selectObjectHook: ((OsmBaseObject?) -> Unit)? = null
+    lateinit var mapMarkersView: app.kwi.markers.MapMarkersView
+        private set
 
-    fun updateMapMarkers() = mapMarkersHook?.invoke() ?: Unit
-    fun updateMapMarkerButtonPositions() = mapMarkerPositionsHook?.invoke() ?: Unit
-    fun didSelectObject(obj: OsmBaseObject?) = selectObjectHook?.invoke(obj) ?: Unit
+    fun updateMapMarkers(delay: Double = 0.0, including0: Int = 0) {
+        if (!::mapMarkersView.isInitialized) return
+        val d = maxOf(delay, 0.5)
+        var including = including0
+        val S = app.kwi.markers.MapMarkerDatabase.Set
+        if (including == 0) {
+            if (viewState.overlayMask.contains(MapViewOverlays.NOTES)) including = including or S.notes or S.fixme
+            if (viewState.overlayMask.contains(MapViewOverlays.QUESTS)) including = including or S.quest
+            if (settings.displayGpxTracks.value) including = including or S.gpx
+            if (displayDataOverlayLayers) including = including or S.geojson
+        } else if (!viewState.overlayMask.contains(MapViewOverlays.QUESTS)) {
+            including = including and S.quest.inv()
+        }
+        mapMarkersView.updateRegion(d, mapView.mapData, including)
+    }
+
+    fun updateMapMarkerButtonPositions() {
+        if (::mapMarkersView.isInitialized) mapMarkersView.updateMapMarkerButtonPositions()
+    }
+
+    fun didSelectObject(obj: OsmBaseObject?) {
+        if (::mapMarkersView.isInitialized) mapMarkersView.didSelectObject(obj)
+    }
+
+    /** Quest markers open the quest solver; installed by the quests module */
+    var questSolverPresenter: ((app.kwi.markers.QuestMarker, OsmBaseObject) -> Unit)? = null
+
+    private fun mapMarkerPressed(marker: app.kwi.markers.MapMarker) {
+        val o = marker.obj
+        if (o != null && !mapView.isHidden) {
+            val pt = o.latLonOnObject(marker.latLon)
+            val point = viewPort.mapTransform.screenPoint(forLatLon = pt, birdsEye = true)
+            mapView.selectObject(o, point)
+        }
+        when (marker) {
+            is app.kwi.markers.OsmNoteMarker -> app.kwi.ui.notes.presentNote(this, marker)
+            is app.kwi.markers.FixmeMarker -> {
+                if (mapView.isHidden) {
+                    o?.let { MessageDisplay.presentAlert(it.friendlyDescription(), app.kwi.markers.FixmeMarker.fixmeTag(it) ?: "", listOf(AlertAction("OK"))) }
+                } else {
+                    presentTagEditor()
+                }
+            }
+            is app.kwi.markers.QuestMarker -> {
+                if (mapView.isHidden || o == null) {
+                    MessageDisplay.presentAlert(o?.friendlyDescription() ?: "", marker.quest.title, listOf(AlertAction("OK")))
+                } else {
+                    questSolverPresenter?.invoke(marker, o) ?: presentTagEditor()
+                }
+            }
+            is app.kwi.markers.GeoJsonMarker -> MessageDisplay.presentAlert("GeoJSON", marker.description, listOf(AlertAction("OK")))
+            is app.kwi.markers.WayPointMarker -> MessageDisplay.presentAlert("Waypoint", marker.description, listOf(AlertAction("OK")))
+        }
+    }
+
+    lateinit var gpxLayer: app.kwi.map.DrawingLayer
+        private set
+
+    private fun setupGpx() {
+        val tracks = AppState.shared.gpxTracks
+        gpxLayer = app.kwi.map.DrawingLayer(context, viewPort)
+        gpxLayer.geojsonData = {
+            tracks.allTracks().mapNotNull { t ->
+                val geom = t.geoJSON.geometry ?: return@mapNotNull null
+                val color = if (t === tracks.selectedTrack) android.graphics.Color.RED else android.graphics.Color.rgb(255, 99, 249)
+                app.kwi.map.OverlayData(geom, color)
+            }
+        }
+        gpxLayer.visibility = if (settings.displayGpxTracks.value) View.VISIBLE else View.INVISIBLE
+        mapLayersView.addView(gpxLayer, mapLayersView.indexOfChild(mapView.editorLayer) + 1, lp)
+        tracks.onChangeTracks.subscribe(this) {
+            gpxLayer.setNeedsLayout()
+            updateMapMarkers(including0 = app.kwi.markers.MapMarkerDatabase.Set.gpx)
+        }
+        tracks.onChangeCurrent.subscribe(this) { gpxLayer.setNeedsLayout() }
+        settings.displayGpxTracks.subscribe(this) { show ->
+            gpxLayer.visibility = if (show) View.VISIBLE else View.INVISIBLE
+            updateMapMarkers()
+        }
+        app.kwi.markers.MapMarkerSources.gpxWaypoints = {
+            tracks.allTracks().flatMap { t -> t.wayPoints.map { Triple(it.latLon, it.name, it.desc) } }
+        }
+        gpsTrackingHook = { on ->
+            if (on) tracks.startNewTrack(false) else tracks.endActiveTrack(false)
+        }
+        gpsLocationHook = { loc -> if (tracks.activeTrack != null) tracks.addPoint(loc) }
+    }
+
+    private fun setupMapMarkers() {
+        mapMarkersView = app.kwi.markers.MapMarkersView(context, viewPort)
+        mapMarkersView.database.progress = this
+        mapMarkersView.database.questsEnabled = { viewState.overlayMask.contains(MapViewOverlays.QUESTS) }
+        mapMarkersView.database.notesEnabled = { viewState.overlayMask.contains(MapViewOverlays.NOTES) }
+        mapMarkersView.onMarkerPress = { mapMarkerPressed(it) }
+        mapLayersView.addView(mapMarkersView, mapLayersView.indexOfChild(mapView.editorLayer) + 1, lp)
+    }
 
     // MARK: Presentation
 
     fun presentTagEditor() = navigator?.presentTagEditor() ?: Unit
     fun presentTurnRestrictions(@Suppress("UNUSED_PARAMETER") node: app.kwi.osm.OsmNode?) = navigator?.presentTurnRestrictions() ?: Unit
-    fun presentNewNote(latLon: LatLon) = navigator?.presentNewNote(latLon) ?: Unit
+    fun presentNewNote(latLon: LatLon) = app.kwi.ui.notes.presentNote(this, app.kwi.markers.OsmNoteMarker(latLon))
 
     fun magnifyingGlassSource(point: OSMPoint) {
         magnifyingGlassPoint.value = point

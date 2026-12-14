@@ -29,8 +29,10 @@ Screenshot tests boot the app under Robolectric and write PNGs to `app/build/scr
 
 ## Configuration
 
-Kwi doesn't reuse Go Map!!'s keys or servers. The following properties are empty by default.
-Set them in `~/.gradle/gradle.properties` or with `-P`, not in the repository:
+Kwi doesn't reuse Go Map!!'s keys or servers. These properties are read from `gradle.properties`.
+OAuth client IDs aren't secret (they ship inside the app), so they're kept in the repository's
+`gradle.properties`; the openstreetmap.org one is set. Put API keys in `~/.gradle/gradle.properties`
+or pass them with `-P` instead, so they stay out of the repository:
 
 | Property | Needed for |
 | --- | --- |

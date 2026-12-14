@@ -479,7 +479,7 @@ fun ClearCachePage(mainView: MainViewController, nav: NavStack, dismiss: () -> U
     val hasModified = remember { mapData.hasDataAwaitingUpload() }
     DisposableEffect(Unit) { onDispose { settings.enableAutomaticCacheManagement = automatic } }
     LaunchedEffect(Unit) {
-        val (bs, bc) = withContext(Dispatchers.IO) { mainView.basemapLayer?.getDiskCacheSize() ?: Pair(0L, 0) }
+        val (bs, bc) = withContext(Dispatchers.IO) { mainView.basemapDiskCacheSize() }
         basemapSize = trf("%.2f MB, %ld files", bs / (1024.0 * 1024.0), bc)
         val (cs, cc) = withContext(Dispatchers.IO) { dirSize(mainView.context.cacheDir) }
         cacheSize = trf("%.2f MB, %ld files", cs / (1024.0 * 1024.0), cc)
@@ -511,7 +511,7 @@ fun ClearCachePage(mainView: MainViewController, nav: NavStack, dismiss: () -> U
                 mainView.mapView.purgeCachedData(EditorMapLayer.MapDataPurgeStyle.hard)
                 refreshAfterPurge()
             }
-            1 -> mainView.basemapLayer?.purgeTileCache()
+            1 -> mainView.purgeBasemapCache()
             2 -> {
                 mainView.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                 mainView.aerialLayer.purgeTileCache()

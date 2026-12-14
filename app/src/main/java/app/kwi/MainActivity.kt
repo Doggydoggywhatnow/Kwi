@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity(), Navigator {
     override fun onStart() {
         super.onStart()
         LocationProvider.shared.enterForeground()
+        mainView.onStart()
     }
 
     override fun onPause() {
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity(), Navigator {
     override fun onStop() {
         super.onStop()
         LocationProvider.shared.enterBackground()
+        mainView.onStop()
     }
 
     override fun onDestroy() {

@@ -173,6 +173,11 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         private set
     var basemapLayer: MercatorTileLayer? = null
         private set
+    /** Set instead of basemapLayer when the basemap is a vector style */
+    var basemapVectorView: app.kwi.tiles.MapLibreVectorTilesView? = null
+        private set
+    private val basemapView: View? get() = basemapLayer ?: basemapVectorView
+    private var isStarted = false
     lateinit var locatorLayer: MercatorTileLayer
         private set
     private val overlayLayers = ArrayList<MercatorTileLayer>()
@@ -191,16 +196,49 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         }
         set(value) {
             basemapLayer?.let { mapLayersView.removeView(it) }
-            val layer = MercatorTileLayer(context, viewPort, this)
-            layer.tileServer = value
-            layer.supportDarkMode = true
-            layer.darkMode = isDarkMode()
-            layer.onError = { s, e -> MessageDisplay.presentError(s.name, e, flash = true) }
-            mapLayersView.addView(layer, mapLayersView.indexOfChild(aerialLayer) + 1, lp)
-            basemapLayer = layer
-            layer.visibility = if (viewState.effectiveState == MapViewState.BASEMAP) View.VISIBLE else View.INVISIBLE
+            basemapLayer = null
+            basemapVectorView?.let {
+                mapLayersView.removeView(it)
+                it.destroy()
+            }
+            basemapVectorView = null
+            if (value.isVector) {
+                val view = app.kwi.tiles.MapLibreVectorTilesView.create(context, viewPort, value)
+                // place at bottom so everything else is drawn above it
+                mapLayersView.addView(view, 0, lp)
+                if (isStarted) view.lifecycleStart()
+                basemapVectorView = view
+            } else {
+                val layer = MercatorTileLayer(context, viewPort, this)
+                layer.tileServer = value
+                layer.supportDarkMode = true
+                layer.darkMode = isDarkMode()
+                layer.onError = { s, e -> MessageDisplay.presentError(s.name, e, flash = true) }
+                mapLayersView.addView(layer, mapLayersView.indexOfChild(aerialLayer) + 1, lp)
+                basemapLayer = layer
+            }
+            basemapView?.visibility = if (viewState.effectiveState == MapViewState.BASEMAP) View.VISIBLE else View.INVISIBLE
             UserPrefs.shared.currentBasemapSelection.value = value.identifier
         }
+
+    /** Forwarded from the activity: vector basemaps render only while started */
+    fun onStart() {
+        isStarted = true
+        basemapVectorView?.lifecycleStart()
+    }
+
+    fun onStop() {
+        isStarted = false
+        basemapVectorView?.lifecycleStop()
+    }
+
+    fun purgeBasemapCache() {
+        basemapLayer?.purgeTileCache()
+        basemapVectorView?.purgeTileCache()
+    }
+
+    fun basemapDiskCacheSize(): Pair<Long, Int> =
+        basemapLayer?.getDiskCacheSize() ?: basemapVectorView?.getDiskCacheSize() ?: Pair(0L, 0)
 
     var displayDataOverlayLayers = UserPrefs.shared.mapViewEnableDataOverlay.value ?: false
         set(value) {
@@ -231,7 +269,7 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
 
         // basemap
         basemapServer = basemapServer
-        basemapLayer?.visibility = View.INVISIBLE
+        basemapView?.visibility = View.INVISIBLE
 
         // locator overlay
         locatorLayer = MercatorTileLayer(context, viewPort, this)
@@ -641,25 +679,25 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
             MapViewState.EDITOR -> {
                 mapView.isHidden = false
                 aerialLayer.visibility = View.INVISIBLE
-                basemapLayer?.visibility = View.INVISIBLE
+                basemapView?.visibility = View.INVISIBLE
             }
             MapViewState.EDITORAERIAL -> {
                 aerialLayer.tileServer = AppState.shared.tileServerList.currentServer
                 mapView.isHidden = false
                 aerialLayer.visibility = View.VISIBLE
-                basemapLayer?.visibility = View.INVISIBLE
+                basemapView?.visibility = View.INVISIBLE
                 aerialAlignmentVisible.value = true
             }
             MapViewState.AERIAL -> {
                 aerialLayer.tileServer = AppState.shared.tileServerList.currentServer
                 mapView.isHidden = true
                 aerialLayer.visibility = View.VISIBLE
-                basemapLayer?.visibility = View.INVISIBLE
+                basemapView?.visibility = View.INVISIBLE
             }
             MapViewState.BASEMAP -> {
                 mapView.isHidden = true
                 aerialLayer.visibility = View.INVISIBLE
-                basemapLayer?.visibility = View.VISIBLE
+                basemapView?.visibility = View.VISIBLE
             }
         }
         zoomInToEditVisible.value = (viewState.state == MapViewState.EDITOR || viewState.state == MapViewState.EDITORAERIAL) && viewState.zoomedOut
@@ -925,7 +963,6 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
 
     companion object {
         val BasemapServerList: List<TileServer> = listOf(TileServer.mapnik, TileServer.humanitarian, TileServer.americana)
-            .filter { !it.isVector }
             .sortedWith { a, b -> if (a.best == b.best) a.name.compareTo(b.name, ignoreCase = true) else if (a.best) -1 else 1 }
     }
 }

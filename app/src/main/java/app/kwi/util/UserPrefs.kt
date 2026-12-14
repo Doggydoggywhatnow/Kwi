@@ -204,6 +204,9 @@ class UserPrefs private constructor() {
     val questUserDefinedListV1 = Pref("QuestUserDefinedList", Codecs.data, true)
     val questUserDefinedListV2 = Pref("QuestUserDefinedList2", Codecs.data, true)
 
+    // Panoramax
+    val panoramaxPendingUploads = Pref("panoramax.pendingUploads", Codecs.data)
+
     // Tile Server List
     val lastImageryDownloadDate = Pref("lastImageryDownloadDate", Codecs.date)
     val customAerialList = Pref("AerialList", Codecs.dictList, true)

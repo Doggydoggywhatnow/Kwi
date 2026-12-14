@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity(), Navigator {
             cameraCallback = cb
             cameraPermission.launch(Manifest.permission.CAMERA)
         }
+        app.kwi.ui.poi.ValueFieldHooks.openingHoursRecognizer = { set -> app.kwi.ui.measure.presentOpeningHoursRecognizer(this, set) }
+        app.kwi.ui.poi.ValueFieldHooks.panoramaxPicker = { photoID, tags, set -> app.kwi.ui.panoramax.presentPanoramax(photoID, tags, set) }
         app.kwi.ui.poi.ValueFieldHooks.heightPicker = { set -> app.kwi.ui.measure.presentHeight(mainView, set) }
         app.kwi.ui.poi.ValueFieldHooks.directionPicker = { key, value, set -> app.kwi.ui.measure.presentDirection(key, value, set) }
         app.kwi.ui.poi.ValueFieldHooks.hasRearCamera = { packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }

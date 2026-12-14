@@ -207,6 +207,10 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         set(value) {
             field = value
             UserPrefs.shared.mapViewEnableDataOverlay.value = value
+            if (::dataOverlayLayer.isInitialized) {
+                dataOverlayLayer.visibility = if (value) View.VISIBLE else View.INVISIBLE
+                dataOverlayLayer.setNeedsLayout()
+            }
             updateTileOverlayLayers(viewPort.screenCenterLatLon())
         }
 
@@ -240,6 +244,7 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         mapView = MapView(this, mapLayersView)
         setupMapMarkers()
         setupGpx()
+        setupDataOverlays()
         mapLayersView.pushPinHitTest = { pt ->
             (mapView.pushPin?.let { it.visibility == View.VISIBLE && it.hits(pt) } ?: false) || mapMarkersView.markerAt(pt) != null
         }
@@ -808,6 +813,33 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
 
     lateinit var gpxLayer: app.kwi.map.DrawingLayer
         private set
+    lateinit var dataOverlayLayer: app.kwi.map.DrawingLayer
+        private set
+
+    private fun setupDataOverlays() {
+        dataOverlayLayer = app.kwi.map.DrawingLayer(context, viewPort)
+        dataOverlayLayer.geojsonData = {
+            app.kwi.overlays.DataOverlays.visibleCollections().flatMap { fc ->
+                fc.features.mapNotNull { f -> f.geometry?.let { app.kwi.map.OverlayData(it, android.graphics.Color.CYAN, f.properties) } }
+            }
+        }
+        dataOverlayLayer.visibility = if (displayDataOverlayLayers) View.VISIBLE else View.INVISIBLE
+        // below the editor layer
+        mapLayersView.addView(dataOverlayLayer, mapLayersView.indexOfChild(mapView.editorLayer), lp)
+        app.kwi.markers.MapMarkerSources.geojsonPoints = {
+            if (!displayDataOverlayLayers) {
+                emptyList()
+            } else {
+                app.kwi.overlays.DataOverlays.visibleCollections().flatMap { fc ->
+                    fc.features.mapNotNull { f ->
+                        val p = f.geometry?.geometryPoints as? app.kwi.util.GeoJSONGeometryPoints.Point ?: return@mapNotNull null
+                        if (f.properties == null) return@mapNotNull null
+                        Pair(p.point, app.kwi.overlays.DataOverlays.prettyProperties(f.properties))
+                    }
+                }
+            }
+        }
+    }
 
     private fun setupGpx() {
         val tracks = AppState.shared.gpxTracks
@@ -845,6 +877,7 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
         mapMarkersView.database.questsEnabled = { viewState.overlayMask.contains(MapViewOverlays.QUESTS) }
         mapMarkersView.database.notesEnabled = { viewState.overlayMask.contains(MapViewOverlays.NOTES) }
         mapMarkersView.onMarkerPress = { mapMarkerPressed(it) }
+        app.kwi.markers.MapMarkerSources.questsForObject = { app.kwi.quests.QuestList.shared.questsForObject(it) }
         mapLayersView.addView(mapMarkersView, mapLayersView.indexOfChild(mapView.editorLayer) + 1, lp)
     }
 

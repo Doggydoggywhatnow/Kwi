@@ -75,7 +75,11 @@ class MainActivity : ComponentActivity(), Navigator {
             openDocuments.launch(types)
         }
         app.kwi.ui.display.DisplayHooks.gpxPage = { nav, mv -> app.kwi.ui.gpx.GpxPage(nav, mv) }
+        app.kwi.ui.display.DisplayHooks.dataOverlaysPage = { nav, mv -> app.kwi.ui.overlays.DataOverlaysPage(nav, mv) }
+        app.kwi.ui.display.DisplayHooks.questsPage = { nav, mv -> app.kwi.ui.quests.QuestChooserPage(nav, mv) }
+        mainView.questSolverPresenter = { marker, obj -> app.kwi.ui.quests.presentQuestSolver(mainView, marker, obj) }
         openUrlHooks.add { uri -> openGpxFile(uri) }
+        openUrlHooks.add { uri -> openGeoJsonFile(uri) }
         mainView.mapLayersView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.width > 0 && v.height > 0) mainView.didAppear()
         }
@@ -120,6 +124,17 @@ class MainActivity : ComponentActivity(), Navigator {
             mainView.mapView.removePin()
             mainView.moveToLocation(loc)
         }
+    }
+
+    /** Import a GeoJSON file opened from another app */
+    private fun openGeoJsonFile(uri: Uri): Boolean {
+        if (uri.scheme != "content" && uri.scheme != "file") return false
+        val before = app.kwi.overlays.UserFileList.geoJsonList.count
+        app.kwi.ui.overlays.importGeoJson(listOf(uri))
+        if (app.kwi.overlays.UserFileList.geoJsonList.count == before) return false
+        mainView.displayDataOverlayLayers = true
+        mainView.viewState.overlayMask = mainView.viewState.overlayMask or app.kwi.map.MapViewOverlays.DATAOVERLAY
+        return true
     }
 
     /** Import a GPX file opened from another app */

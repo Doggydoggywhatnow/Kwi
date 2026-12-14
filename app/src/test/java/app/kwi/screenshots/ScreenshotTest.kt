@@ -104,6 +104,52 @@ class ScreenshotTest {
             }
             idle()
             shot("08_search")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                Modals.presentNav { nav, _ -> app.kwi.ui.quests.QuestChooserPage(nav, mv) }
+            }
+            idle()
+            shot("09_quests")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                val mapData = mv.mapView.mapData
+                val node = mapData.createNode(app.kwi.util.LatLon(lon = -122.3322, lat = 47.6063))
+                mapData.setTags(mapOf("amenity" to "parking"), node)
+                val quest = app.kwi.quests.QuestList.shared.list.first { it.ident == "__ParkingLotTYpe" }
+                val marker = app.kwi.markers.QuestMarker.create(node, quest, mv.mapMarkersView.database)!!
+                mv.mapView.selectObject(node)
+                app.kwi.ui.quests.presentQuestSolver(mv, marker, node)
+            }
+            idle()
+            shot("10_quest_solver")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                Modals.presentNav { nav, _ -> app.kwi.ui.gpx.GpxPage(nav, mv) }
+            }
+            idle()
+            shot("11_gpx")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                Modals.presentNav { nav, _ -> app.kwi.ui.overlays.DataOverlaysPage(nav, mv) }
+            }
+            idle()
+            shot("12_data_overlays")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mv = activity.mainView
+                app.kwi.ui.notes.presentNote(mv, app.kwi.markers.OsmNoteMarker(app.kwi.util.LatLon(lon = -122.3, lat = 47.6)))
+            }
+            idle()
+            shot("13_new_note")
         }
     }
 }

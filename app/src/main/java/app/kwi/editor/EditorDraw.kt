@@ -96,7 +96,11 @@ private fun labelPoint(rings: List<List<OSMPoint>>, centroid: OSMPoint): OSMPoin
 
 /** Cached per-object drawing information in map coordinates (obj.shapeLayers) */
 class ObjectShapes {
-    class Stroke(val path: Path, val ref: OSMPoint, val color: Int, val width: Double, val cap: LineCap, val dash: List<Double>?, val z: Int)
+    class Stroke(val path: Path, val ref: OSMPoint, val color: Int, val width: Double, val cap: LineCap, val dash: List<Double>?, val z: Int) {
+        /** dash effect in path units, valid for dashScale */
+        var dashEffect: DashPathEffect? = null
+        var dashScale = 0.0
+    }
     class Fill(val path: Path, val ref: OSMPoint, val color: Int, val z: Int)
     class Icon(val pos: OSMPoint, val iconName: String?, val tint: Int, val genericBox: Boolean, val boxColor: Int)
     class Label(val pos: OSMPoint, val texts: List<String>, val isNode: Boolean, val offsetX: Double)
@@ -344,44 +348,54 @@ class EditorDraw(private val layer: EditorMapLayer) {
             canvas.concat(m)
         }
 
-        val mapToScreen = Matrix().apply { setValues(t.toMatrixValues()) }
-        fun screenPath(path: Path, ref: OSMPoint): Path {
-            val m = Matrix()
-            m.setScale((1 / PATH_SCALING).toFloat(), (1 / PATH_SCALING).toFloat())
-            m.postTranslate(ref.x.toFloat(), ref.y.toFloat())
-            m.postConcat(mapToScreen)
-            val out = Path()
-            path.transform(m, out)
-            return out
+        // Cached paths are drawn through a per-object matrix rather than copied to screen
+        // coordinates each frame: no per-frame allocations, and the GPU can reuse a path's
+        // geometry between frames while panning.
+        val pathScale = mt.scale() / PATH_SCALING // screen points per path unit
+        val la = (t.a / PATH_SCALING).toFloat()
+        val lb = (t.b / PATH_SCALING).toFloat()
+        val lc = (t.c / PATH_SCALING).toFloat()
+        val ld = (t.d / PATH_SCALING).toFloat()
+        val matrixValues = FloatArray(9).also { it[8] = 1f }
+        fun drawMapPath(c: Canvas, path: Path, ox: Float, oy: Float, paint: Paint) {
+            matrixValues[0] = la; matrixValues[1] = lc; matrixValues[2] = ox
+            matrixValues[3] = lb; matrixValues[4] = ld; matrixValues[5] = oy
+            tmpMatrix.setValues(matrixValues)
+            c.save()
+            c.concat(tmpMatrix)
+            c.drawPath(path, paint)
+            c.restore()
         }
 
         val labelFont = 15f
         for (obj in layer.shownObjects) {
             val shapes = shapesFor(obj)
-            var cachedScreenPath: Path? = null
-            var cachedFor: Path? = null
-            fun sp(p: Path, ref: OSMPoint): Path {
-                if (cachedFor !== p) {
-                    cachedScreenPath = screenPath(p, ref)
-                    cachedFor = p
-                }
-                return cachedScreenPath!!
-            }
             for (f in shapes.fills) {
-                val path = sp(f.path, f.ref)
+                val o = f.ref.withTransform(t)
+                val ox = o.x.toFloat()
+                val oy = o.y.toFloat()
                 ops.add(DrawOp(f.z) { c ->
                     fillPaint.color = f.color
-                    c.drawPath(path, fillPaint)
+                    drawMapPath(c, f.path, ox, oy, fillPaint)
                 })
             }
             for (s in shapes.strokes) {
-                val path = sp(s.path, s.ref)
+                val o = s.ref.withTransform(t)
+                val ox = o.x.toFloat()
+                val oy = o.y.toFloat()
                 ops.add(DrawOp(s.z) { c ->
                     strokePaint.color = s.color
-                    strokePaint.strokeWidth = s.width.toFloat()
+                    strokePaint.strokeWidth = (s.width / pathScale).toFloat()
                     strokePaint.strokeCap = capOf(s.cap)
-                    strokePaint.pathEffect = s.dash?.let { d -> DashPathEffect(d.map { it.toFloat() }.toFloatArray().let { if (it.size % 2 == 1) it + it else it }, 0f) }
-                    c.drawPath(path, strokePaint)
+                    strokePaint.pathEffect = s.dash?.let { d ->
+                        if (s.dashEffect == null || s.dashScale != pathScale) {
+                            val intervals = d.map { (it / pathScale).toFloat() }.toFloatArray().let { if (it.size % 2 == 1) it + it else it }
+                            s.dashEffect = DashPathEffect(intervals, 0f)
+                            s.dashScale = pathScale
+                        }
+                        s.dashEffect
+                    }
+                    drawMapPath(c, s.path, ox, oy, strokePaint)
                     strokePaint.pathEffect = null
                 })
             }

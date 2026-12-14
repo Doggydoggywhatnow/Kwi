@@ -190,7 +190,7 @@ abstract class OsmBaseObject protected constructor(
         _geometry = null
         shapeLayers = null
         // need to do this async because changes won't have been applied to the object yet
-        MainThread.async { notificationService.notify(this) }
+        scheduleChangeNotification(this)
     }
 
     /** Sets isModified and clears cached rendering state if the value changed. Called by MyUndoManager. */
@@ -392,6 +392,27 @@ abstract class OsmBaseObject protected constructor(
     }
 
     companion object {
+        // Objects whose change notification is pending. Clearing the caches of a whole download
+        // touches thousands of objects; one main-thread post for all of them keeps the queue free
+        // for touch input, instead of one post per object.
+        private val pendingNotifications = LinkedHashSet<OsmBaseObject>()
+        private var notificationScheduled = false
+
+        private fun scheduleChangeNotification(obj: OsmBaseObject) {
+            synchronized(pendingNotifications) {
+                pendingNotifications.add(obj)
+                if (notificationScheduled) return
+                notificationScheduled = true
+            }
+            MainThread.async {
+                val list = synchronized(pendingNotifications) {
+                    notificationScheduled = false
+                    pendingNotifications.toList().also { pendingNotifications.clear() }
+                }
+                for (o in list) o.notificationService.notify(o)
+            }
+        }
+
         private val givenNameHighwayTypes = mapOf(
             "motorway" to Uses.REF,
             "trunk" to Uses.REF,

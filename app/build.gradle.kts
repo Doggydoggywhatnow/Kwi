@@ -34,6 +34,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Signed with the debug key for now, so it installs over a debug build.
+            // Use your own release key before publishing anywhere.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -57,6 +60,12 @@ android {
             if (project.hasProperty("kwi.screenshots")) {
                 it.systemProperty("kwi.screenshots", "${projectDir}/build/screenshots")
                 it.systemProperty("roborazzi.test.record", "true")
+            }
+            // Rendering benchmark on a real OSM extract: -Pkwi.bench=/path/to/area.osm
+            if (project.hasProperty("kwi.bench")) {
+                it.systemProperty("kwi.bench", project.property("kwi.bench") as String)
+                it.outputs.upToDateWhen { false }
+                it.testLogging.showStandardStreams = true
             }
             it.maxHeapSize = "3g"
         }

@@ -72,6 +72,38 @@ class ScreenshotTest {
             scenario.onActivity { state.selectTab(POITab.allTags) }
             idle()
             shot("04_all_tags")
+
+            // screens reached from the main toolbar
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                val mapData = activity.mainView.mapView.mapData
+                val node = mapData.createNode(app.kwi.util.LatLon(lon = -122.3321, lat = 47.6062))
+                mapData.setTags(mapOf("amenity" to "cafe", "name" to "Corner Coffee"), node)
+                app.kwi.ui.settings.presentSettings(activity.mainView)
+            }
+            idle()
+            shot("05_settings")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                app.kwi.ui.display.presentDisplaySettings(activity.mainView)
+            }
+            idle()
+            shot("06_display")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                app.kwi.ui.upload.presentUpload(activity.mainView)
+            }
+            idle()
+            shot("07_upload")
+
+            scenario.onActivity { activity ->
+                Modals.dismissAll()
+                app.kwi.ui.search.presentSearch(activity.mainView)
+            }
+            idle()
+            shot("08_search")
         }
     }
 }

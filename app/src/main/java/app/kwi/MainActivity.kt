@@ -83,7 +83,12 @@ class MainActivity : ComponentActivity(), Navigator {
     }
 
     /** Actions for buttons that open other screens; filled in as those screens are ported */
-    var screenActions = MainScreenActions()
+    var screenActions = MainScreenActions(
+        settings = { app.kwi.ui.settings.presentSettings(mainView) },
+        upload = { app.kwi.ui.upload.presentUpload(mainView) },
+        display = { app.kwi.ui.display.presentDisplaySettings(mainView) },
+        search = { app.kwi.ui.search.presentSearch(mainView) },
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

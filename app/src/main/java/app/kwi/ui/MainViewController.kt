@@ -120,7 +120,6 @@ class DisplaySettings {
 /** Screens and dialogs the main view controller can present (implemented by MainActivity) */
 interface Navigator {
     fun presentTagEditor()
-    fun presentTurnRestrictions()
     fun openUrl(url: String)
     fun requestLocationPermission()
 }
@@ -884,7 +883,9 @@ class MainViewController(val context: Context) : MapViewProgress, MapGestureDele
     // MARK: Presentation
 
     fun presentTagEditor() = navigator?.presentTagEditor() ?: Unit
-    fun presentTurnRestrictions(@Suppress("UNUSED_PARAMETER") node: app.kwi.osm.OsmNode?) = navigator?.presentTurnRestrictions() ?: Unit
+    fun presentTurnRestrictions(node: app.kwi.osm.OsmNode?) {
+        node?.let { app.kwi.ui.turnrestrictions.presentTurnRestrictions(this, it) }
+    }
     fun presentNewNote(latLon: LatLon) = app.kwi.ui.notes.presentNote(this, app.kwi.markers.OsmNoteMarker(latLon))
 
     fun magnifyingGlassSource(point: OSMPoint) {

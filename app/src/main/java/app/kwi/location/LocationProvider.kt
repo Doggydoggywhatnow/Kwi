@@ -65,16 +65,38 @@ class LocationProvider private constructor() : LocationListener, SensorEventList
             } catch (e: Exception) {
             }
         }
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+        startHeading()
         return true
     }
 
     fun stop() {
         val ctx = context ?: return
+        if (!running) return
         running = false
         (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this)
-        (ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+        stopHeading()
+    }
+
+    private var headingClients = 0
+
+    /** Whether this device has a sensor that can provide a compass heading */
+    val isHeadingAvailable: Boolean
+        get() = (context?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
+
+    /** Heading updates, independent of location updates; calls must be balanced by stopHeading() */
+    fun startHeading() {
+        val ctx = context ?: return
+        headingClients += 1
+        if (headingClients > 1) return
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+    }
+
+    fun stopHeading() {
+        val ctx = context ?: return
+        if (headingClients == 0) return
+        headingClients -= 1
+        if (headingClients == 0) (ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
     }
 
     override fun onLocationChanged(location: Location) {

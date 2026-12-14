@@ -45,6 +45,13 @@ class MainActivity : ComponentActivity(), Navigator {
         }
     }
 
+    private var cameraCallback: ((Boolean) -> Unit)? = null
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val cb = cameraCallback
+        cameraCallback = null
+        cb?.invoke(granted)
+    }
+
     private var documentCallback: ((List<Uri>) -> Unit)? = null
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val cb = documentCallback
@@ -68,6 +75,12 @@ class MainActivity : ComponentActivity(), Navigator {
         mainView = MainViewController(this)
         mainView.navigator = this
         app.kwi.ui.poi.ValueFieldHooks.openUrl = { openUrl(it) }
+        app.kwi.ui.measure.CameraPermission.request = { cb ->
+            cameraCallback = cb
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+        app.kwi.ui.poi.ValueFieldHooks.heightPicker = { set -> app.kwi.ui.measure.presentHeight(mainView, set) }
+        app.kwi.ui.poi.ValueFieldHooks.directionPicker = { key, value, set -> app.kwi.ui.measure.presentDirection(key, value, set) }
         app.kwi.ui.poi.ValueFieldHooks.hasRearCamera = { packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
         mainView.setup()
         app.kwi.ui.gpx.DocumentPicker.open = { types, cb ->
@@ -181,14 +194,9 @@ class MainActivity : ComponentActivity(), Navigator {
 
     // MARK: Navigator
 
-    var turnRestrictionPresenter: (() -> Unit)? = null
 
     override fun presentTagEditor() {
         app.kwi.ui.poi.presentPOIEditor(mainView)
-    }
-
-    override fun presentTurnRestrictions() {
-        turnRestrictionPresenter?.invoke() ?: notAvailable()
     }
 
 
